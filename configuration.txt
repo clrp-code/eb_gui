@@ -11,7 +11,7 @@ minimum photon energy = 0.001
 maximum photon energy = 1.500
 material location = $EGS_HOMEegs_brachy/lib/media/material.dat
 
-muen location = $EGS_HOMEegs_brachy/lib/muen/brachy_xcom_1.5MeV_egsphant.muendat
+muen location = $EGS_HOMEegs_brachy/lib/muen/materials_1500keV.muendat
 
 HU to egsphant conversion table = /database/HU_conversion/default_CT_calib.hu2rho
 
