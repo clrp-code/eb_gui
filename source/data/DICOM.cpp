@@ -96,7 +96,9 @@ DICOM::~DICOM() {
 int DICOM::parse(QString p) {
 	path = p;
     QFile file(path);
-    int k = 0, l = 0;
+    int k = 0, l = 0; // Only reported when the OUTPUT_* debug macros are defined
+    Q_UNUSED(k);
+    Q_UNUSED(l);
     if (file.open(QIODevice::ReadOnly)) {
         unsigned char *dat;
         QDataStream in(&file);
