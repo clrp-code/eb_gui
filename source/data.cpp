@@ -174,7 +174,7 @@ int Data::loadDefaults() {
 			else if (text.left(33).compare("HU to egsphant conversion table =") == 0)	
 				hu_location = gui_location+text.right(text.length()-33).trimmed();
 			else if (text.left(27).compare("tissue assignment schemes =") == 0)
-				TAS_names = text.right(text.length()-27).trimmed().split(" ", Qt::SkipEmptyParts);
+				TAS_names = text.right(text.length()-27).trimmed().split(" ", EB_SKIP_EMPTY_PARTS);
 			else if (text.left(24).compare("isodose line thickness =") == 0)
 				isodoseLineThickness = text.right(text.length()-24).trimmed().toInt();
 			else if (text.left(22).compare("histogram bin count =") == 0)
@@ -466,13 +466,13 @@ int Data::buildEgsphant(EGSPhant* phant, QString* log, int contourNum, int defau
 			tempS = input.readLine();
 			
 			if (tempS.contains(" ")) {
-				HUMap << tempS.split(' ', Qt::SkipEmptyParts)[0].toDouble();
-				denMap << tempS.split(' ', Qt::SkipEmptyParts)[1].toDouble();
+				HUMap << tempS.split(' ', EB_SKIP_EMPTY_PARTS)[0].toDouble();
+				denMap << tempS.split(' ', EB_SKIP_EMPTY_PARTS)[1].toDouble();
 				*log = *log + "  " + QString::number(HUMap.last()).rightJustified(8,' ') + " " + QString::number(denMap.last()) + "\n";
 			}
 			else if (tempS.contains("\t")) {
-				HUMap << tempS.split('\t', Qt::SkipEmptyParts)[0].toDouble();
-				denMap << tempS.split('\t', Qt::SkipEmptyParts)[1].toDouble();		
+				HUMap << tempS.split('\t', EB_SKIP_EMPTY_PARTS)[0].toDouble();
+				denMap << tempS.split('\t', EB_SKIP_EMPTY_PARTS)[1].toDouble();		
 				*log = *log + "  " + QString::number(HUMap.last()).rightJustified(8,' ') + " " + QString::number(denMap.last()) + "\n";		
 			}
 			else {
@@ -522,8 +522,8 @@ int Data::buildEgsphant(EGSPhant* phant, QString* log, int contourNum, int defau
 				temp.append(QChar(tempAtt->vf[s]));
 			}
 
-			xySpacing.last()[0] = (temp.split('\\',Qt::SkipEmptyParts)[0]).toDouble();
-			xySpacing.last()[1] = (temp.split('\\',Qt::SkipEmptyParts)[1]).toDouble();
+			xySpacing.last()[0] = (temp.split('\\',EB_SKIP_EMPTY_PARTS)[0]).toDouble();
+			xySpacing.last()[1] = (temp.split('\\',EB_SKIP_EMPTY_PARTS)[1]).toDouble();
 		}
 		else
 			return 201;
@@ -552,9 +552,9 @@ int Data::buildEgsphant(EGSPhant* phant, QString* log, int contourNum, int defau
 				temp.append(QChar(tempAtt->vf[s]));
 			}
 
-			imagePos.last()[0] = (temp.split('\\',Qt::SkipEmptyParts)[0]).toDouble();
-			imagePos.last()[1] = (temp.split('\\',Qt::SkipEmptyParts)[1]).toDouble();
-			imagePos.last()[2] = (temp.split('\\',Qt::SkipEmptyParts)[2]).toDouble();
+			imagePos.last()[0] = (temp.split('\\',EB_SKIP_EMPTY_PARTS)[0]).toDouble();
+			imagePos.last()[1] = (temp.split('\\',EB_SKIP_EMPTY_PARTS)[1]).toDouble();
+			imagePos.last()[2] = (temp.split('\\',EB_SKIP_EMPTY_PARTS)[2]).toDouble();
 		} 
 		else
 			return 203;
@@ -1480,7 +1480,7 @@ int Data::parsePlan(QString* log) {
 	*log = *log + "Found " + QString::number(seedPos.size()) + " seeds\n";
 	treatmentTime /= 3600; // Go from seconds to hours
 	if (treatmentTime > 0) {
-		*log = *log + "  with " + QString::number(seedTime.size()) + " associated dwell times over " + QString::number(treatmentTime) + "\n";
+		*log = *log + "  with " + QString::number(seedTime.size()) + " associated dwell times over " + QString::number(treatmentTime) + " h\n";
 	}
 	
 	*log = *log + "----------------------------------------------\n";

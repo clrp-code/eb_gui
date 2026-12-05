@@ -1179,9 +1179,9 @@ int Interface::populateEgsinp() {
 				
 				if (line.startsWith("media =")) {
 					if (line.contains(","))
-						media =	line.split('=')[1].trimmed().split(",",Qt::SkipEmptyParts);
+						media =	line.split('=')[1].trimmed().split(",",EB_SKIP_EMPTY_PARTS);
 					else
-						media = line.split('=')[1].trimmed().split(" ",Qt::SkipEmptyParts);
+						media = line.split('=')[1].trimmed().split(" ",EB_SKIP_EMPTY_PARTS);
 					break;
 				}
 			}

@@ -880,7 +880,7 @@ void doseInterface::connectLayout() {
 	sigMap->setMapping(isoDoseBox[1], 1);
 	sigMap->setMapping(isoDoseBox[2], 2);
 	
-	connect(sigMap, SIGNAL(mappedInt(int)),
+	connect(sigMap, EB_SIGNAL_MAPPED_INT,
 			this, SLOT(loadIsoDose(int)));
 			
 	// Change all colours
@@ -902,7 +902,7 @@ void doseInterface::connectLayout() {
 	for (int i = 0; i < 5; i++)
 		sigMap->setMapping(isoColourButton[i], 3+i);
 	
-	connect(sigMap, SIGNAL(mappedInt(int)),
+	connect(sigMap, EB_SIGNAL_MAPPED_INT,
 			this, SLOT(previewChangeColor(int)));
 			
 	// Histogram ~~~~~~~~~~~~
@@ -3310,7 +3310,11 @@ void doseInterface::savePreviewEgsphant() {
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~Hover Label Class~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 *******************************************************************************/
 void HoverLabel::mousePressEvent(QMouseEvent *event) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QPoint p = event->position().toPoint();
+#else
+    const QPoint p = event->pos();
+#endif
     if (p.x() > 0 && p.x() < width() && p.y() > 0 && p.y() < height()) {
         emit mouseClicked(p.x(), p.y());
     }
@@ -3318,12 +3322,19 @@ void HoverLabel::mousePressEvent(QMouseEvent *event) {
 }
 
 void HoverLabel::wheelEvent(QWheelEvent *event) {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
     const QPointF p = event->position();
-    if (event->angleDelta().y() > 0 && p.x() > 0 && p.x() < width() && p.y() > 0 && p.y() < height()) {
-        emit mouseWheelUp();
-    }
-    else if (p.x() > 0 && p.x() < width() && p.y() > 0 && p.y() < height()) {
-        emit mouseWheelDown();
+#else
+    const QPointF p = event->pos();
+#endif
+    // Only vertical scrolling changes slices; a purely horizontal scroll
+    // (e.g., a sideways trackpad swipe) has no vertical component
+    const int dy = event->angleDelta().y();
+    if (dy != 0 && p.x() > 0 && p.x() < width() && p.y() > 0 && p.y() < height()) {
+        if (dy > 0)
+            emit mouseWheelUp();
+        else
+            emit mouseWheelDown();
     }
     event->accept();
 }

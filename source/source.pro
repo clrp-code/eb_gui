@@ -1,5 +1,5 @@
 ######################################################################
-# egs_brachy_GUI — Qt 6 project file
+# egs_brachy_GUI — qmake project file (Qt 5 and Qt 6)
 ######################################################################
 
 QT += widgets
@@ -13,12 +13,14 @@ CONFIG += c++17
 # Prefer a plain executable (../eb_gui) over an .app bundle on macOS
 CONFIG -= app_bundle
 
-# Fail the build on APIs deprecated before Qt 6.0
 DEFINES += QT_DEPRECATED_WARNINGS
-DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000
+# With Qt 6, fail the build on APIs deprecated before Qt 6.0 (Qt 5 builds
+# still need some of them, see qtcompat.h)
+greaterThan(QT_MAJOR_VERSION, 5): DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000
 
 # Input
 HEADERS += data.h \
+           qtcompat.h \
            interface.h \
            data/DICOM.h \
            data/dose.h \
