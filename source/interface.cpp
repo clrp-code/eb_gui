@@ -481,7 +481,6 @@ void Interface::geometryAddNew() {
 	geometryList->insertTab(0, temp, "");
 	geometryList->tabBar()->setTabButton(0, QTabBar::LeftSide, temp->labelTab);
 	geometryList->setCurrentIndex(0);
-	temp->Prio->setText(QString::number(geometryList->count()*10+100));
 	
 	connect(temp->remove, SIGNAL(clicked()),
 			temp, SLOT(deleteMyself()));
@@ -986,7 +985,6 @@ int Interface::populateEgsinp() {
 	// Add additional geometries
 	egsinp->additional_geomNames.clear(); // GUI parameter
 	egsinp->additional_geomFiles.clear(); // GUI parameter
-	egsinp->prio.clear();                 // GUI parameter
 	egsinp->pos.clear();                  // GUI parameter
 	egsinp->rot.clear();                  // GUI parameter
 	
@@ -1002,8 +1000,6 @@ int Interface::populateEgsinp() {
 				break;
 			
 		egsinp->additional_geomFiles.append(data->libDirGeometries[i] + data->libNameGeometries[i] + ".geom");
-		
-		egsinp->prio.append(curGeom->Prio->text());
 		
 		egsinp->pos.append(QVector3D(curGeom->xPos->text().toDouble(),
 									 curGeom->yPos->text().toDouble(),
@@ -1304,16 +1300,16 @@ void Interface::finishedProgress(){
 // EGS_geom~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 EGS_geom::EGS_geom(QString n, int ind) : name (n), index(ind),
-allowedNums(QRegExp(REGEX_REAL)),
+allowedNums(QRegExp(REGEX_REAL))
 // -?[\d*] potential -, then one digit followed by:
 // 1) some number of digits
 // 2) (e|E)[+-]?\d{1,2} character e or E, an optional + or -, then 1-2 digits 
 // 3) .\d*(e|E)[+-]?\d{1,2} dot ., some number of digits, character e or E, an optional + or -, then 1-2 digits 
-allowedPrios(100,1000) {
+{
 	createLayout();
 }
 
-EGS_geom::EGS_geom() : name ("Error"), index(-1), allowedNums(), allowedPrios() {createLayout();}
+EGS_geom::EGS_geom() : name ("Error"), index(-1), allowedNums() {createLayout();}
 
 // Generic GUI methods
 void EGS_geom::createLayout() {
@@ -1340,9 +1336,6 @@ void EGS_geom::createLayout() {
     yRot->setToolTip("y / radians");
     zRot->setToolTip("z / radians");
     
-	labelPrio = new QLabel("Priority");
-	Prio      = new QLineEdit("100");
-
 	geomGrid  = new QGridLayout();
 	
 	// Only allow doubles
@@ -1352,7 +1345,6 @@ void EGS_geom::createLayout() {
 	xRot->setValidator(&allowedNums);
 	yRot->setValidator(&allowedNums);
 	zRot->setValidator(&allowedNums);
-	zRot->setValidator(&allowedPrios);
 	
 	// Set up frame
 	geomGrid->addWidget(labelGeom, 0, 0, 1, 3);
@@ -1364,8 +1356,6 @@ void EGS_geom::createLayout() {
 	geomGrid->addWidget(xRot     , 4, 0, 1, 1);
 	geomGrid->addWidget(yRot     , 4, 1, 1, 1);
 	geomGrid->addWidget(zRot     , 4, 2, 1, 1);
-	geomGrid->addWidget(labelPrio, 5, 0, 1, 3);
-	geomGrid->addWidget(Prio     , 6, 0, 1, 1);
 	geomGrid->addWidget(remove   , 8, 0, 1, 3);
 	
 	geomGrid->setRowStretch(7,2);	
