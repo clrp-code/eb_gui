@@ -39,9 +39,11 @@
 #ifndef DATA_H
 #define DATA_H
 
+#include <QtWidgets>
 #include <QtGui>
 #include <sstream>
 
+#include "qtcompat.h"
 #include "data/DICOM.h"
 #include "data/egsphant.h"
 #include "data/input.h"

@@ -40,7 +40,7 @@
 
 // Constructors
 ebInterface::ebInterface()
-	: allowedNums(QRegExp(REGEX_REAL_POS)) {
+	: allowedNums(QRegularExpression(REGEX_REAL_POS)) {
 	parent = (Interface*)parentWidget();
 	
 	console = new consoleWindow;
@@ -53,7 +53,7 @@ ebInterface::ebInterface()
 }
 
 ebInterface::ebInterface(Interface* p)
-	: allowedNums(QRegExp(REGEX_REAL_POS)) {
+	: allowedNums(QRegularExpression(REGEX_REAL_POS)) {
 	parent = p;
 	
 	console = new consoleWindow();
@@ -285,8 +285,6 @@ void ebInterface::connectLayout() {
 			this, SLOT(saveLogEB()));
     connect(ebProcess, SIGNAL(finished(int, QProcess::ExitStatus)), 
         this, SLOT(finishEB(int, QProcess::ExitStatus)));
-	connect(ebProcess, SIGNAL(finished(int)),
-			this, SLOT(finishEB(int)));
 	connect(ebProcess, SIGNAL(readyReadStandardOutput()),
 			this, SLOT(writeOutputToConsole()));
 			
@@ -511,15 +509,20 @@ void ebInterface::runEB() {
         console->outputArea->insertPlainText("Using egs_brachy exe at $PATH/" + eb_exe + "\n");
     }
 
-    QString process_command;
+    // Pass the program and its arguments separately: Qt 6 no longer splits a
+    // single command string (it would be taken as the program name)
+    QString process_program;
+    QStringList process_arguments;
 	if (njobBox->currentIndex() == 0) { // Interactive
-		process_command = eb_exe + " -i " + ebName;
-    } 
-	else {                              // Parallel
-		process_command = parent->data->ep_location + " -n" + njobBox->currentText() 
-                        + " -d5 -f -v -c \"" + eb_exe +" -i " + ebName + "\"";
+		process_program = eb_exe;
+		process_arguments << "-i" << ebName;
     }
-    ebProcess->start(process_command);
+	else {                              // Parallel
+		process_program = parent->data->ep_location;
+		process_arguments << "-n" + njobBox->currentText() << "-d5" << "-f" << "-v"
+		                  << "-c" << eb_exe + " -i " + ebName;
+    }
+    ebProcess->start(process_program, process_arguments);
 }
 
 void ebInterface::saveEB() {
@@ -643,7 +646,7 @@ void ebInterface::runEV() {
 	evProcess->setWorkingDirectory(parent->data->eb_location); // Go to eb directory
 	
 	if (njobBox->currentIndex() == 0) // Interactive
-		evProcess->start(QString("egs_view ") + ebName + ".preview.egsinp");
+		evProcess->start("egs_view", QStringList() << ebName + ".preview.egsinp");
 }
 
 QString exitStatusToString(QProcess::ExitStatus status) {
