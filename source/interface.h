@@ -256,7 +256,6 @@ public:
 	QString name;
 	int index;
 	QRegExpValidator allowedNums;
-	QIntValidator allowedPrios;
 	
 	// Transformations list	
 	QLabel*      labelTab;
@@ -270,8 +269,6 @@ public:
 	QLineEdit*   xRot;
 	QLineEdit*   yRot;
 	QLineEdit*   zRot;
-	QLabel*      labelPrio;
-	QLineEdit*   Prio;
 
 	QGridLayout* geomGrid;
 	

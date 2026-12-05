@@ -73,13 +73,85 @@ QString EGSInput::buildGeom() {
 	
 	output = output + "\n";
 	
+	// Additional geometries (eye plaques, applicators, etc.)
+	// The nesting used when there are additional geometries is, from the
+	// outside in:
+	//   ultimate_geom      - autoenvelope holding the sources, so that sources
+	//                        always take precedence over everything else
+	//   phantom_and_extras - envelope with the additional geometries inscribed,
+	//                        so that they take precedence over the phantom
+	//   phantom_in_world   - envelope with the phantom inscribed in a vacuum
+	//                        box, so that additional geometries are allowed
+	//                        to extend beyond the phantom bounds
+	// Additional geometries must not overlap each other
+	QString baseGeom = "phantom";
+	if (additional_geomNames.size()) {
+		for (int i = 0; i < additional_geomNames.size(); i++) {
+			// egs_glib ignores transformation blocks, so the transformation
+			// has to be applied by wrapping the geometry in egs_gtransformed
+			output = output + "\t:start geometry:\n";
+			output = output + "\t\tname         = " + additional_geomNames[i] + "_untransformed\n";
+			output = output + "\t\tlibrary      = egs_glib\n";
+			output = output + "\t\tinclude file = " + additional_geomFiles[i] + "\n";
+			output = output + "\t:stop geometry:\n";
+			
+			output = output + "\n";
+			
+			output = output + "\t:start geometry:\n";
+			output = output + "\t\tname        = " + additional_geomNames[i] + "\n";
+			output = output + "\t\tlibrary     = egs_gtransformed\n";
+			output = output + "\t\tmy geometry = " + additional_geomNames[i] + "_untransformed\n";
+			output = output + "\t\t:start transformation:\n";
+			output = output + "\t\t\ttranslation = " + QString::number(pos[i].x()) + " " +
+							  QString::number(pos[i].y()) + " " + QString::number(pos[i].z()) + "\n";
+			output = output + "\t\t\trotation    = " + QString::number(rot[i].x()) + " " +
+							  QString::number(rot[i].y()) + " " + QString::number(rot[i].z()) + "\n";
+			output = output + "\t\t:stop transformation:\n";
+			output = output + "\t:stop geometry:\n";
+			
+			output = output + "\n";
+		}
+		
+		// Vacuum box (no media defined) surrounding everything
+		output = output + "\t:start geometry:\n";
+		output = output + "\t\tname     = world\n";
+		output = output + "\t\tlibrary  = egs_box\n";
+		output = output + "\t\tbox size = 1000\n";
+		output = output + "\t:stop geometry:\n";
+		
+		output = output + "\n";
+		
+		output = output + "\t:start geometry:\n";
+		output = output + "\t\tname                 = phantom_in_world\n";
+		output = output + "\t\tlibrary              = egs_genvelope\n";
+		output = output + "\t\tbase geometry        = world\n";
+		output = output + "\t\tinscribed geometries = phantom\n";
+		output = output + "\t:stop geometry:\n";
+		
+		output = output + "\n";
+		
+		output = output + "\t:start geometry:\n";
+		output = output + "\t\tname                 = phantom_and_extras\n";
+		output = output + "\t\tlibrary              = egs_genvelope\n";
+		output = output + "\t\tbase geometry        = phantom_in_world\n";
+		output = output + "\t\tinscribed geometries =";
+		for (int i = 0; i < additional_geomNames.size(); i++)
+			output = output + " " + additional_geomNames[i];
+		output = output + "\n";
+		output = output + "\t:stop geometry:\n";
+		
+		output = output + "\n";
+		
+		baseGeom = "phantom_and_extras";
+	}
+	
 	// Autoenvelope (this sucks to look at)
 	output = output + "\t:start geometry:\n";
-	output = output + "\t\tname          = " + (additional_geomNames.size()?"penultimate_geom":"ultimate_geom") + "\n";
+	output = output + "\t\tname          = ultimate_geom\n";
 	output = output + "\t\tlibrary       = egs_autoenvelope\n";
 	if (RM_normal.compare("normal") != 0)
 		output = output + "\t\ttype          = EGS_ASwitchedEnvelope\n";
-	output = output + "\t\tbase geometry = phantom\n";
+	output = output + "\t\tbase geometry = " + baseGeom + "\n";
 	
 	output = output + "\t\t:start inscribed geometry:\n";
 	output = output + "\t\t\tinscribed geometry name = lib_source\n";
@@ -98,48 +170,13 @@ QString EGSInput::buildGeom() {
 	
 	output = output + "\t:stop geometry:\n";
 	
-	// Additional geometries
-	if (additional_geomNames.size()) {
-		for (int i = 0; i < additional_geomNames.size(); i++) {
-			output = output + "\n";
-			
-			output = output + "\t:start geometry:\n";
-			output = output + "\t\tname         = " + additional_geomNames[i] + "\n";
-			output = output + "\t\tlibrary      = egs_glib\n";
-			output = output + "\t\tinclude file = " + additional_geomFiles[i] + "\n";
-			output = output + "\t\t:start transformation:\n";
-			output = output + "\t\t\ttranslation = " + QString::number(pos[i].x()) + " " +
-							  QString::number(pos[i].y()) + " " + QString::number(pos[i].z()) + "\n";
-			output = output + "\t\t\trotation    = " + QString::number(rot[i].x()) + " " +
-							  QString::number(rot[i].y()) + " " + QString::number(rot[i].z()) + "\n";
-			output = output + "\t\t:stop transformation:\n";
-			output = output + "\t:stop geometry:\n";
-		}
-		
-		// Union of all geometries
-		output = output + "\n";
-		
-		output = output + "\t:start geometry:\n";
-		output = output + "\t\tname       = ultimate_geom\n";
-		output = output + "\t\tlibrary    = egs_gunion\n";
-		output = output + "\t\tgeometries = penultimate_geom";
-		for (int i = 0; i < prio.size(); i++)
-			output = output + " " + additional_geomNames[i];
-		output = output + "\n";
-		output = output + "\t\tpriorities = 1" ;
-		for (int i = 0; i < prio.size(); i++)
-			output = output + " " + prio[i];
-		output = output + "\n";
-		output = output + "\t:stop geometry:\n";
-	}
-	
 	output = output + "\n";
 	
 	if (RM_normal.compare("normal") != 0) {
 		output = output + "\tsource geometries        = lib_source\n";
 		output = output + "\tphantom geometries       = phantom\n";
 		output = output + "\tsimulation geometry      = ultimate_geom\n";
-		output = output + "\tsource envelope geometry = " + (additional_geomNames.size()?"penultimate_geom":"ultimate_geom") + "\n";
+		output = output + "\tsource envelope geometry = ultimate_geom\n";
 	}
 	else {
 		output = output + "\tsource geometries   = lib_source\n";
@@ -259,7 +296,6 @@ EGSInput::EGSInput() { // These should all be overwritten
 	sourceGeomFile = "";
 	additional_geomNames.clear();
 	additional_geomFiles.clear();
-	prio.clear();
 	pos.clear();
 	rot.clear();
 	discoverPoints = "100000000";
