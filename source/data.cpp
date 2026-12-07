@@ -38,7 +38,10 @@
 */
 #include <sys/types.h>
 #include <sys/stat.h>
-#include <algorithm>  // min and max
+
+#include <algorithm>
+using std::min;
+using std::max;
 
 struct stat info; // required struct for using sys/stat
 
@@ -135,7 +138,16 @@ int Data::loadDefaults() {
     QTextStream *input;
 	QString text;
 	
-	muen_location = lib_location+"/muen/brachy_xcom_1.5MeV.muendat";
+    // check if we're on a new eb_gui using an old egs_brachy install
+    if (QFile::exists(lib_location+"/muen/brachy_xcom_1.5MeV.muendat") 
+        || QFile::exists(lib_location+"/muen/brachy_xcom_1.5MeV_egsphant.muendat")
+        || QFile::exists(lib_location+"/muen/PeppaBreastHDR192Ir_MBDCA-WG_muen.muendat")) {
+        QMessageBox::warning(0, "Outdated egs_brachy installation",
+            tr("You have updated to eb_GUI v2026, and that's great!\n\n")
+            + tr("However, you are still using an old pre-2026 egs_brachy installation.\n\nPlease update ASAP :)"));
+    }
+    
+	muen_location = lib_location+"/muen/materials_1500keV.muendat";
 	material_location = lib_location+"/media/material.dat";
 	transport_location = lib_location+"/transport/low_energy_default";
 	mar_location = gui_location+"/database/MAR_defaults.txt";
@@ -638,8 +650,8 @@ int Data::buildEgsphant(EGSPhant* phant, QString* log, int contourNum, int defau
 						short int convertedHU = rescaleFlag == 2 ? rescaleM*temp+rescaleB : temp;
 						
 						HU.last()[int(int(s/2)/xPix.last())][int(s/2)%xPix.last()] = convertedHU;
-						minCTHU = std::min(minCTHU, convertedHU);
-						maxCTHU = std::max(maxCTHU, convertedHU);
+						minCTHU = min(minCTHU, convertedHU);
+						maxCTHU = max(maxCTHU, convertedHU);
 					}
 				else
 					for (unsigned int s = 0; s < tempAtt->vl; s+=2) {
@@ -648,8 +660,8 @@ int Data::buildEgsphant(EGSPhant* phant, QString* log, int contourNum, int defau
 						short int convertedHU = rescaleFlag == 2 ? rescaleM*temp+rescaleB : temp;
 						
 						HU.last()[int(int(s/2)/xPix.last())][int(s/2)%xPix.last()] = convertedHU;
-						minCTHU = std::min(minCTHU, convertedHU);
-						maxCTHU = std::max(maxCTHU, convertedHU);
+						minCTHU = min(minCTHU, convertedHU);
+						maxCTHU = max(maxCTHU, convertedHU);
 					}
 			}
 		}
