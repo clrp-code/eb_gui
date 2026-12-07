@@ -59,7 +59,6 @@ public:
 	QString phantomFile, sourceGeomFile;
 	QVector <QString> additional_geomNames;
 	QVector <QString> additional_geomFiles;
-	QVector <QString> prio;
 	QVector <QVector3D> pos, rot;
 	QString discoverPoints;
 	
