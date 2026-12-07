@@ -138,6 +138,15 @@ int Data::loadDefaults() {
     QTextStream *input;
 	QString text;
 	
+    // check if we're on a new eb_gui using an old egs_brachy install
+    if (QFile::exists(lib_location+"/muen/brachy_xcom_1.5MeV.muendat") 
+        || QFile::exists(lib_location+"/muen/brachy_xcom_1.5MeV_egsphant.muendat")
+        || QFile::exists(lib_location+"/muen/PeppaBreastHDR192Ir_MBDCA-WG_muen.muendat")) {
+        QMessageBox::warning(0, "Outdated egs_brachy installation",
+            tr("You have updated to eb_GUI v2026, and that's great!\n\n")
+            + tr("However, you are still using an old pre-2026 egs_brachy installation.\n\nPlease update ASAP :)"));
+    }
+    
 	muen_location = lib_location+"/muen/materials_1500keV.muendat";
 	material_location = lib_location+"/media/material.dat";
 	transport_location = lib_location+"/transport/low_energy_default";
