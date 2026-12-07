@@ -48,7 +48,7 @@ Interface::Interface()
 // 1) some number of digits
 // 2) (e|E)[+-]?\d{1,2} character e or E, an optional +, then 1-2 digits 
 // 3) .\d*(e|E)[+]?\d{1,2} dot ., some number of digits, character e or E, an optional +, then 1-2 digits 
-	: allowedNums(QRegExp(REGEX_REAL_POS)) {
+	: allowedNums(QRegularExpression(REGEX_REAL_POS)) {
 	// Create the data backend
 	data = new Data();
 	int err = data->loadDefaults(); // load default parameters
@@ -540,6 +540,12 @@ void Interface::phantomViewLog() {
 	if (fileName.endsWith(".geom"))
 		fileName = fileName.left(fileName.size()-5);
 	
+	if (data->localDirPhants.length() < 1) {
+		QMessageBox::warning(0, "No egsphant data", 
+			tr("There are no egsphants in eb_gui/database/egsphant\n") );
+		return;
+	}
+
 	QFile file(data->localDirPhants[i]+"/"+fileName+".log");
 	if (!file.open(QIODevice::Text | QIODevice::ReadOnly)) {
 		QMessageBox::warning(0, "Log file could not load",
@@ -571,6 +577,12 @@ void Interface::transformViewLog() {
 	// Get the file index
 	int i = data->localNameTransforms.indexOf(fileName);
 	
+	if (data->localDirTransforms.length() < 1) {
+		QMessageBox::warning(0, "No transform data", 
+			tr("There are no transforms in eb_gui/database/transformation\n") );
+		return;
+	}
+
 	// Load the text
 	QFile file(data->localDirTransforms[i]+"/"+fileName+".log");
 	if (!file.open(QIODevice::Text | QIODevice::ReadOnly)) {
@@ -1179,9 +1191,9 @@ int Interface::populateEgsinp() {
 				
 				if (line.startsWith("media =")) {
 					if (line.contains(","))
-						media =	line.split('=')[1].trimmed().split(",",QString::SkipEmptyParts);
+						media =	line.split('=')[1].trimmed().split(",",EB_SKIP_EMPTY_PARTS);
 					else
-						media = line.split('=')[1].trimmed().split(" ",QString::SkipEmptyParts);
+						media = line.split('=')[1].trimmed().split(" ",EB_SKIP_EMPTY_PARTS);
 					break;
 				}
 			}
@@ -1304,7 +1316,7 @@ void Interface::finishedProgress(){
 // EGS_geom~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 EGS_geom::EGS_geom(QString n, int ind) : name (n), index(ind),
-allowedNums(QRegExp(REGEX_REAL)),
+allowedNums(QRegularExpression(REGEX_REAL)),
 // -?[\d*] potential -, then one digit followed by:
 // 1) some number of digits
 // 2) (e|E)[+-]?\d{1,2} character e or E, an optional + or -, then 1-2 digits 

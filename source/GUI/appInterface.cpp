@@ -192,6 +192,12 @@ void appInterface::outputRTdose() {
 	QString rtFile2 = rtFile+".error.dcm";
 	rtFile = rtFile+".dose.dcm";
 	
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
+
 	QString doseFile = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 		
 	// Connect the progress bar and load dose

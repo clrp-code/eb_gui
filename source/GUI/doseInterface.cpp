@@ -40,12 +40,12 @@
 
 // Constructors
 doseInterface::doseInterface() :
-allowedReals(QRegExp(REGEX_REAL)),
-allowedPosReals(QRegExp(REGEX_REAL_POS)),
-allowedPosRealArrs(QRegExp(REGEX_REAL_POS_ARR)),
-allowedNats(QRegExp(REGEX_NATURAL_POS)),
-allowedPercents(QRegExp(REGEX_PERCENT)),
-allowedPercentArrs(QRegExp(REGEX_PERCENT_ARR)) {
+allowedReals(QRegularExpression(REGEX_REAL)),
+allowedPosReals(QRegularExpression(REGEX_REAL_POS)),
+allowedPosRealArrs(QRegularExpression(REGEX_REAL_POS_ARR)),
+allowedNats(QRegularExpression(REGEX_NATURAL_POS)),
+allowedPercents(QRegularExpression(REGEX_PERCENT)),
+allowedPercentArrs(QRegularExpression(REGEX_PERCENT_ARR)) {
 	parent = (Interface*)parentWidget();
 	
 	log = new logWindow();
@@ -55,12 +55,12 @@ allowedPercentArrs(QRegExp(REGEX_PERCENT_ARR)) {
 }
 
 doseInterface::doseInterface(Interface* p) :
-allowedReals(QRegExp(REGEX_REAL)),
-allowedPosReals(QRegExp(REGEX_REAL_POS)),
-allowedPosRealArrs(QRegExp(REGEX_REAL_POS_ARR)),
-allowedNats(QRegExp(REGEX_NATURAL_POS)),
-allowedPercents(QRegExp(REGEX_PERCENT)),
-allowedPercentArrs(QRegExp(REGEX_PERCENT_ARR)) {
+allowedReals(QRegularExpression(REGEX_REAL)),
+allowedPosReals(QRegularExpression(REGEX_REAL_POS)),
+allowedPosRealArrs(QRegularExpression(REGEX_REAL_POS_ARR)),
+allowedNats(QRegularExpression(REGEX_NATURAL_POS)),
+allowedPercents(QRegularExpression(REGEX_PERCENT)),
+allowedPercentArrs(QRegularExpression(REGEX_PERCENT_ARR)) {
 	parent = p;
 	
 	log = new logWindow();
@@ -880,7 +880,7 @@ void doseInterface::connectLayout() {
 	sigMap->setMapping(isoDoseBox[1], 1);
 	sigMap->setMapping(isoDoseBox[2], 2);
 	
-	connect(sigMap, SIGNAL(mapped(int)),
+	connect(sigMap, EB_SIGNAL_MAPPED_INT,
 			this, SLOT(loadIsoDose(int)));
 			
 	// Change all colours
@@ -902,7 +902,7 @@ void doseInterface::connectLayout() {
 	for (int i = 0; i < 5; i++)
 		sigMap->setMapping(isoColourButton[i], 3+i);
 	
-	connect(sigMap, SIGNAL(mapped(int)),
+	connect(sigMap, EB_SIGNAL_MAPPED_INT,
 			this, SLOT(previewChangeColor(int)));
 			
 	// Histogram ~~~~~~~~~~~~
@@ -1452,6 +1452,12 @@ void doseInterface::loadMapDose() {
 		tr("Somehow the selected dose index is larger than the local dose count.  Aborting"));		
 		return;
 	}
+
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
 	
 	QString file = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 	
@@ -1954,7 +1960,7 @@ QImage doseInterface::createLegend() {
 	pen.setColor(Qt::black);
 	
 	QFont font;
-	font.setWeight(75);
+	font.setWeight(QFont::Bold);
 	font.setPointSize(10);
 	
 	painter.begin(&legend);
@@ -2206,9 +2212,15 @@ void doseInterface::loadHistoDose() {
 		return;
 	}
 	
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
+
 	QString file = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 	histDoses.append(new Dose());
-	
+
 	// Connect the progress bar
 	parent->resetProgress("Loading dose file");
 	connect(histDoses.last(), SIGNAL(madeProgress(double)),
@@ -2233,7 +2245,7 @@ void doseInterface::loadHistoDose() {
 		
 		return;		
 	}
-	
+
 	parent->finishedProgress();
 	
 	// Add listing to loaded dose view
@@ -3151,6 +3163,12 @@ void doseInterface::loadProfDose() {
 		return;
 	}
 	
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
+
 	QString file = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 	profDoses.append(new Dose());
 	
@@ -3320,18 +3338,31 @@ void doseInterface::savePreviewEgsphant() {
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~Hover Label Class~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 *******************************************************************************/
 void HoverLabel::mousePressEvent(QMouseEvent *event) {
-    if (event->x() > 0 && event->x() < width() && event->y() > 0 && event->y() < height()) {
-        emit mouseClicked(event->x(),event->y());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPoint p = event->position().toPoint();
+#else
+    const QPoint p = event->pos();
+#endif
+    if (p.x() > 0 && p.x() < width() && p.y() > 0 && p.y() < height()) {
+        emit mouseClicked(p.x(), p.y());
     }
     event->accept();
 }
 
 void HoverLabel::wheelEvent(QWheelEvent *event) {
-    if (event->delta() > 0 && event->x() > 0 && event->x() < width() && event->y() > 0 && event->y() < height()) {
-        emit mouseWheelUp();
-    }
-    else if (event->x() > 0 && event->x() < width() && event->y() > 0 && event->y() < height()) {
-        emit mouseWheelDown();
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+    const QPointF p = event->position();
+#else
+    const QPointF p = event->pos();
+#endif
+    // Only vertical scrolling changes slices; a purely horizontal scroll
+    // (e.g., a sideways trackpad swipe) has no vertical component
+    const int dy = event->angleDelta().y();
+    if (dy != 0 && p.x() > 0 && p.x() < width() && p.y() > 0 && p.y() < height()) {
+        if (dy > 0)
+            emit mouseWheelUp();
+        else
+            emit mouseWheelDown();
     }
     event->accept();
 }
