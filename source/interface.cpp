@@ -540,6 +540,12 @@ void Interface::phantomViewLog() {
 	if (fileName.endsWith(".geom"))
 		fileName = fileName.left(fileName.size()-5);
 	
+	if (parent->data->localDirPhants.length() < 1) {
+		QMessageBox::warning(0, "No egsphant data", 
+			tr("There are no egsphants in eb_gui/database/egsphant\n") );
+		return;
+	}
+
 	QFile file(data->localDirPhants[i]+"/"+fileName+".log");
 	if (!file.open(QIODevice::Text | QIODevice::ReadOnly)) {
 		QMessageBox::warning(0, "Log file could not load",
@@ -571,6 +577,12 @@ void Interface::transformViewLog() {
 	// Get the file index
 	int i = data->localNameTransforms.indexOf(fileName);
 	
+	if (data->localDirTransforms.length() < 1) {
+		QMessageBox::warning(0, "No transform data", 
+			tr("There are no transforms in eb_gui/database/transformation\n") );
+		return;
+	}
+
 	// Load the text
 	QFile file(data->localDirTransforms[i]+"/"+fileName+".log");
 	if (!file.open(QIODevice::Text | QIODevice::ReadOnly)) {

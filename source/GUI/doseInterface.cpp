@@ -1452,6 +1452,12 @@ void doseInterface::loadMapDose() {
 		tr("Somehow the selected dose index is larger than the local dose count.  Aborting"));		
 		return;
 	}
+
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
 	
 	QString file = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 	
@@ -2206,9 +2212,15 @@ void doseInterface::loadHistoDose() {
 		return;
 	}
 	
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
+
 	QString file = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 	histDoses.append(new Dose());
-	
+
 	// Connect the progress bar
 	parent->resetProgress("Loading dose file");
 	connect(histDoses.last(), SIGNAL(madeProgress(double)),
@@ -2233,7 +2245,7 @@ void doseInterface::loadHistoDose() {
 		
 		return;		
 	}
-	
+
 	parent->finishedProgress();
 	
 	// Add listing to loaded dose view
@@ -3141,6 +3153,12 @@ void doseInterface::loadProfDose() {
 		return;
 	}
 	
+	if (parent->data->localDirDoses.length() < 1) {
+		QMessageBox::warning(0, "No dose data", 
+			tr("There is no dose data in eb_gui/database/dose\n") );
+		return;
+	}
+
 	QString file = parent->data->localDirDoses[i]+parent->data->localNameDoses[i]; // Get file location
 	profDoses.append(new Dose());
 	
