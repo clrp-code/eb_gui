@@ -540,7 +540,7 @@ void Interface::phantomViewLog() {
 	if (fileName.endsWith(".geom"))
 		fileName = fileName.left(fileName.size()-5);
 	
-	if (parent->data->localDirPhants.length() < 1) {
+	if (data->localDirPhants.length() < 1) {
 		QMessageBox::warning(0, "No egsphant data", 
 			tr("There are no egsphants in eb_gui/database/egsphant\n") );
 		return;
