@@ -37,6 +37,17 @@
 ################################################################################
 */
 #include "ebInterface.h"
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+#include <QMessageBox>
+#include <QProcess>
+#include <QSaveFile>
+#include <QTextStream>
 
 // Constructors
 ebInterface::ebInterface()
@@ -67,9 +78,23 @@ ebInterface::ebInterface(Interface* p)
 
 // Destructor
 ebInterface::~ebInterface() {
+	if (ebProcess) {
+		ebProcess->blockSignals(true);
+		if (ebProcess->state() != QProcess::NotRunning) {
+			ebProcess->kill();
+			ebProcess->waitForFinished(3000);
+		}
+		delete ebProcess;
+	}
+	if (evProcess) {
+		evProcess->blockSignals(true);
+		if (evProcess->state() != QProcess::NotRunning) {
+			evProcess->kill();
+			evProcess->waitForFinished(3000);
+		}
+		delete evProcess;
+	}
 	delete console;
-	delete ebProcess;
-	delete evProcess;
 }
 
 // Layout Settings
@@ -87,7 +112,7 @@ void ebInterface::createLayout() {
 	// The name for the simulation
 	fileNameLabel     = new QLabel(tr("Simulation name"));
 	fileNameLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-	fileNameEdit      = new QLineEdit(QString("ebGUI_")+QDateTime::currentDateTime().toString("yyMMMdd_hhmm"));
+	fileNameEdit      = new QLineEdit(QString("ebGUI_")+QLocale::c().toString(QDateTime::currentDateTime(), "yyMMMdd_hhmm"));
 	
 	ttt = tr("Input/output (egsinp/3ddose) file name");
 	fileNameLabel->setToolTip(ttt);
@@ -289,6 +314,8 @@ void ebInterface::connectLayout() {
 			this, SLOT(finishEB(int)));
 	connect(ebProcess, SIGNAL(readyReadStandardOutput()),
 			this, SLOT(writeOutputToConsole()));
+	connect(ebProcess, SIGNAL(errorOccurred(QProcess::ProcessError)),
+			this, SLOT(handleEBError(QProcess::ProcessError)));
 			
 	// Other signals
 	connect(saveButton, SIGNAL(released()),
@@ -465,37 +492,69 @@ void ebInterface::runEB() {
 		return;
 	}
 	
-	// Show the console
-	console->outputArea->clear();
-	console->show();
-
-	// Create the egsinp file
-	ebName = fileNameEdit->text();
-    QString egsinp_path = parent->data->eb_location + "/" + ebName + ".egsinp";
-	QFile egsinp(egsinp_path);
-	
-	if (egsinp.exists()) {
-		if (QMessageBox::Yes == QMessageBox::question(this, "Name already found",
-			tr("An egsinp file named ") + ebName + tr(" already exists.  Would you like to overwrite it?"))) {
-			// Delete file
-			egsinp.remove();
+	// Validate simulation name before modifying files or clearing console
+	QString candidateName = fileNameEdit->text().trimmed();
+	if (candidateName.endsWith(QStringLiteral(".egsinp"), Qt::CaseInsensitive))
+		candidateName.chop(7);
+	bool invalidName = candidateName.isEmpty() || candidateName.startsWith('.')
+	                   || candidateName.endsWith('.') || candidateName.startsWith('-');
+	for (const QChar ch : candidateName) {
+		const ushort u = ch.unicode();
+		const bool allowed = (u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z')
+		                     || (u >= '0' && u <= '9') || u == '_' || u == '-' || u == '.';
+		if (!allowed) {
+			invalidName = true;
+			break;
 		}
-		else { // They did not proceed
+	}
+	if (invalidName) {
+		QMessageBox::warning(this, tr("egsinp file error"),
+		tr("Invalid simulation name. Use letters, digits, '.', '_', or '-' (cannot be empty, start with '.' or '-', end with '.', or contain spaces/path separators)."));
+		return;
+	}
+
+	// Confirm overwrite before generating input
+	const QString egsinp_path = parent->data->eb_location + "/" + candidateName + ".egsinp";
+	if (QFileInfo::exists(egsinp_path)) {
+		if (QMessageBox::Yes != QMessageBox::question(this, "Name already found",
+			tr("An egsinp file named ") + candidateName + tr(" already exists.  Would you like to overwrite it?"))) {
 			return;
 		}
 	}
-	
-    if (!egsinp.open(QIODevice::WriteOnly | QIODevice::Text)) {
-		QMessageBox::information(0, "egsinp file error",
-        tr("Failed to create and open file:\n") + egsinp_path + tr("for simulations."));
-        return;
-	}
-	
-	if (parent->populateEgsinp()) // Build egsinp
+
+	if (parent->populateEgsinp()) // Build egsinp before modifying disk
 		return; // Quit if error was encountered
-	
-	QTextStream output(&egsinp);
-	output << parent->egsinp->buildInput();
+
+	const QString egsinpContent = parent->egsinp->buildInput();
+	QSaveFile egsinp(egsinp_path);
+	if (!egsinp.open(QIODevice::WriteOnly | QIODevice::Text)) {
+		QMessageBox::warning(this, tr("egsinp file error"),
+		tr("Failed to create and open file:\n") + egsinp_path + tr("\nError: ") + egsinp.errorString());
+		return;
+	}
+	bool streamOk = true;
+	{
+		QTextStream output(&egsinp);
+		output << egsinpContent;
+		output.flush();
+		streamOk = (output.status() == QTextStream::Ok);
+	}
+	if (!streamOk) {
+		egsinp.cancelWriting();
+		QMessageBox::warning(this, tr("egsinp file error"),
+		tr("Failed to write input file:\n") + egsinp_path + tr("\nError: ") + egsinp.errorString());
+		return;
+	}
+	if (!egsinp.commit()) {
+		QMessageBox::warning(this, tr("egsinp file error"),
+		tr("Failed to commit input file:\n") + egsinp_path + tr("\nError: ") + egsinp.errorString());
+		return;
+	}
+
+	// Input committed safely; prepare console and launch process
+	ebName = candidateName;
+	console->outputArea->clear();
+	console->show();
 	
 	ebKillFlag = false; // Reset kill flag, tells user if job failed or was killed
 	ebProcess->setWorkingDirectory(parent->data->eb_location); // Go to eb directory
@@ -657,88 +716,406 @@ QString exitStatusToString(QProcess::ExitStatus status) {
     }
 }
 
-void ebInterface::finishEB(int code, QProcess::ExitStatus status) {
+static QString processErrorToString(QProcess::ProcessError error) {
+    switch (error) {
+        case QProcess::FailedToStart:
+            return QStringLiteral("FailedToStart");
+        case QProcess::Crashed:
+            return QStringLiteral("Crashed");
+        case QProcess::Timedout:
+            return QStringLiteral("Timedout");
+        case QProcess::WriteError:
+            return QStringLiteral("WriteError");
+        case QProcess::ReadError:
+            return QStringLiteral("ReadError");
+        default:
+            return QStringLiteral("UnknownError");
+    }
+}
 
-    QString stdoutData = QString(ebProcess->readAllStandardOutput());
-    QString stderrData = QString(ebProcess->readAllStandardError());
-    
-    console->outputArea->insertPlainText("=== STDOUT ===\n");
-    console->outputArea->insertPlainText(stdoutData + "\n");
-    console->outputArea->insertPlainText("=== STDERR ===\n");
-    console->outputArea->insertPlainText(stderrData+ "\n");
-    console->outputArea->insertPlainText("Exit code: " + QString::number(code) 
-                                        + "\nStatus: " + exitStatusToString(status) + "\n");
-    
-	if (code == 1) {
-		QMessageBox::warning(0, "egs_brachy error",
-        tr("The egs_brachy simulation ") + ebName + tr(" failed to run successfully.") 
-        + tr("\n\nOutput:\n") + stdoutData + tr("\n\nErrors:\n") + stderrData);		
+static void appendConsoleText(consoleWindow* console, const QString& text) {
+    if (!console || !console->outputArea || text.isEmpty())
+        return;
+    console->outputArea->moveCursor(QTextCursor::End);
+    console->outputArea->insertPlainText(text);
+    console->outputArea->moveCursor(QTextCursor::End);
+}
+
+static QString recentNonEmptyLines(const QString& text, int maxLines = 25) {
+    const QStringList allLines = text.split('\n');
+    QStringList nonEmpty;
+    for (const QString& line : allLines) {
+        if (!line.trimmed().isEmpty())
+            nonEmpty.append(line);
+    }
+    if (nonEmpty.size() > maxLines)
+        nonEmpty = nonEmpty.mid(nonEmpty.size() - maxLines);
+    return nonEmpty.join('\n');
+}
+
+static void showDiagnosticMessage(QWidget* parent, QMessageBox::Icon icon,
+                                  const QString& title, const QString& text,
+                                  const QString& details = QString()) {
+    QMessageBox msgBox(icon, title, text, QMessageBox::Ok, parent);
+    if (!details.isEmpty())
+        msgBox.setDetailedText(details);
+    msgBox.exec();
+}
+
+static void removeFileRelaxingPermissions(const QString& path) {
+    QFile f(path);
+    if (!f.remove()) {
+        f.setPermissions(f.permissions() | QFileDevice::WriteOwner | QFileDevice::WriteUser);
+        f.remove();
+    }
+}
+
+static bool moveFileSafely(const QString& srcPath, const QString& destPath, QString* errorOut) {
+    if (errorOut)
+        errorOut->clear();
+    const QFileInfo srcInfo(srcPath);
+    if (!srcInfo.exists() || !srcInfo.isFile()) {
+        if (errorOut)
+            *errorOut = QString("Source file not found: ") + srcPath;
+        return false;
+    }
+    const QFileInfo destInfo(destPath);
+    if (!srcInfo.canonicalFilePath().isEmpty() &&
+        srcInfo.canonicalFilePath() == destInfo.canonicalFilePath()) {
+        return true;
+    }
+
+    const QString pidTag = QString::number(QCoreApplication::applicationPid());
+    const QString tmpPath = destPath + QStringLiteral(".ebgui_tmp_") + pidTag;
+    const QString bakPath = destPath + QStringLiteral(".ebgui_bak_") + pidTag;
+    removeFileRelaxingPermissions(tmpPath);
+    removeFileRelaxingPermissions(bakPath);
+
+    QFile srcFile(srcPath);
+    if (!srcFile.copy(tmpPath)) {
+        removeFileRelaxingPermissions(tmpPath);
+        if (errorOut)
+            *errorOut = QString("Failed to copy %1 to %2: %3").arg(srcPath, destPath, srcFile.errorString());
+        return false;
+    }
+
+    const bool hadExistingDest = destInfo.exists() || destInfo.isSymLink();
+    if (hadExistingDest) {
+        QFile destFile(destPath);
+        if (!destFile.rename(bakPath)) {
+            removeFileRelaxingPermissions(tmpPath);
+            if (errorOut)
+                *errorOut = QString("Could not replace existing file %1: %2").arg(destPath, destFile.errorString());
+            return false;
+        }
+    }
+
+    QFile tmpFile(tmpPath);
+    if (!tmpFile.rename(destPath)) {
+        const QString renameErr = tmpFile.errorString();
+        removeFileRelaxingPermissions(tmpPath);
+        if (hadExistingDest)
+            QFile::rename(bakPath, destPath);
+        if (errorOut)
+            *errorOut = QString("Failed to move staged file into place (%1): %2").arg(destPath, renameErr);
+        return false;
+    }
+
+    if (hadExistingDest)
+        removeFileRelaxingPermissions(bakPath);
+
+    if (!QFile::remove(srcPath)) {
+        if (errorOut)
+            *errorOut = QString("Copied to %1, but could not remove source file: %2").arg(destPath, srcPath);
+    }
+    return true;
+}
+
+static bool isParallelWorkerFile(const QString& fileName, const QString& ebName) {
+    const QString prefix = ebName + QStringLiteral("_w");
+    if (!fileName.startsWith(prefix))
+        return false;
+    auto idx = prefix.size();
+    int digits = 0;
+    while (idx < fileName.size() && fileName.at(idx).isDigit()) {
+        ++idx;
+        ++digits;
+    }
+    return digits > 0 && idx < fileName.size() && fileName.at(idx) == '.';
+}
+
+static QString readLogTail(const QString& filePath, qint64 maxBytes = 65536) {
+    QFile logFile(filePath);
+    if (!logFile.open(QIODevice::ReadOnly))
+        return QString();
+    bool seeked = false;
+    const qint64 fileSize = logFile.size();
+    if (fileSize > maxBytes) {
+        logFile.seek(fileSize - maxBytes);
+        seeked = true;
+    }
+    QByteArray raw = logFile.read(maxBytes);
+    if (seeked) {
+        const auto firstNewline = raw.indexOf('\n');
+        if (firstNewline >= 0)
+            raw.remove(0, firstNewline + 1);
+    }
+    return QString::fromLocal8Bit(raw);
+}
+
+static bool logTailHasFailureIndicator(const QString& tailText) {
+    return tailText.contains(QStringLiteral("fatal"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("*** error"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("error:"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("exceeded maximum number of geometry errors"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("segmentation fault"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("cannot open"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("failed to"), Qt::CaseInsensitive);
+}
+
+static bool logTailIndicatesNormalCompletion(const QString& tailText) {
+    return tailText.contains(QStringLiteral("End of run"), Qt::CaseInsensitive)
+        || tailText.contains(QStringLiteral("Finished simulation"), Qt::CaseInsensitive);
+}
+
+static QString collectParallelWorkerDiagnostics(const QString& ebLocation, const QString& ebName,
+                                                int* uncombinedDoseCountOut) {
+    // Scan ebLocation plus 1-level egsrun_*_<ebName>_* temp dirs (where crashed workers leave logs)
+    QStringList searchDirs;
+    searchDirs << ebLocation;
+    QDir baseDir(ebLocation);
+    const QFileInfoList runDirs = baseDir.entryInfoList(
+        {QStringLiteral("egsrun_*_") + ebName + QStringLiteral("_*")},
+        QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+    for (const QFileInfo& dirInfo : runDirs)
+        searchDirs << dirInfo.absoluteFilePath();
+
+    int uncombinedCount = 0;
+    QDirIterator workerDoses(ebLocation, {"*.3ddose", "*.3ddose.gz"}, QDir::Files);
+    while (workerDoses.hasNext()) {
+        workerDoses.next();
+        if (isParallelWorkerFile(workerDoses.fileName(), ebName))
+            ++uncombinedCount;
+    }
+    if (uncombinedDoseCountOut)
+        *uncombinedDoseCountOut = uncombinedCount;
+
+    QString fatalLogPath, fatalLogTail;
+    QDateTime fatalLogTime;
+    QString incompleteLogPath, incompleteLogTail;
+    QDateTime incompleteLogTime;
+    QString fallbackLogPath, fallbackLogTail;
+    QDateTime fallbackLogTime;
+
+    for (const QString& dirPath : searchDirs) {
+        QDirIterator workerLogs(dirPath, {"*.egslog"}, QDir::Files);
+        while (workerLogs.hasNext()) {
+            workerLogs.next();
+            if (!isParallelWorkerFile(workerLogs.fileName(), ebName))
+                continue;
+            const QString filePath = workerLogs.filePath();
+            const QDateTime modTime = workerLogs.fileInfo().lastModified();
+            const QString tailText = readLogTail(filePath);
+            if (tailText.trimmed().isEmpty())
+                continue;
+            if (fallbackLogPath.isEmpty() || modTime > fallbackLogTime) {
+                fallbackLogPath = filePath;
+                fallbackLogTail = tailText;
+                fallbackLogTime = modTime;
+            }
+            if (logTailHasFailureIndicator(tailText)) {
+                if (fatalLogPath.isEmpty() || modTime > fatalLogTime) {
+                    fatalLogPath = filePath;
+                    fatalLogTail = tailText;
+                    fatalLogTime = modTime;
+                }
+            }
+            else if (!logTailIndicatesNormalCompletion(tailText)) {
+                if (incompleteLogPath.isEmpty() || modTime > incompleteLogTime) {
+                    incompleteLogPath = filePath;
+                    incompleteLogTail = tailText;
+                    incompleteLogTime = modTime;
+                }
+            }
+        }
+    }
+
+    const QString chosenPath = !fatalLogPath.isEmpty() ? fatalLogPath
+                             : (!incompleteLogPath.isEmpty() ? incompleteLogPath : fallbackLogPath);
+    const QString chosenTail = !fatalLogPath.isEmpty() ? fatalLogTail
+                             : (!incompleteLogPath.isEmpty() ? incompleteLogTail : fallbackLogTail);
+    if (chosenPath.isEmpty())
+        return QString();
+
+    const QString tail = recentNonEmptyLines(chosenTail, 25);
+    if (tail.isEmpty())
+        return QString();
+    const QString relLabel = baseDir.relativeFilePath(chosenPath);
+    return QStringLiteral("=== Parallel worker log: ") + relLabel
+           + QStringLiteral(" ===\n") + tail;
+}
+
+void ebInterface::handleEBError(QProcess::ProcessError error) {
+    if (error == QProcess::Crashed && ebKillFlag)
+        return;
+
+    QString launchedCmd = ebProcess->program();
+    if (!ebProcess->arguments().isEmpty())
+        launchedCmd += QStringLiteral(" ") + ebProcess->arguments().join(QStringLiteral(" "));
+
+    appendConsoleText(console,
+        QStringLiteral("\nProcess error (") + processErrorToString(error)
+        + QStringLiteral("): ") + ebProcess->errorString()
+        + (launchedCmd.isEmpty() ? QString() : QStringLiteral("\nCommand: ") + launchedCmd)
+        + QStringLiteral("\n"));
+
+    if (error == QProcess::FailedToStart) {
+        showDiagnosticMessage(this, QMessageBox::Warning, tr("egs_brachy error"),
+            tr("Failed to start the egs_brachy simulation ") + ebName + tr(".\n\nError: ")
+            + ebProcess->errorString()
+            + (launchedCmd.isEmpty() ? QString() : tr("\nCommand: ") + launchedCmd)
+            + tr("\nWorking directory: ") + parent->data->eb_location
+            + tr("\n\nVerify that egs_brachy (and egs-parallel for parallel runs) is installed and executable."));
+    }
+}
+
+void ebInterface::finishEB(int code, QProcess::ExitStatus status) {
+	const QString stdoutData = QString::fromLocal8Bit(ebProcess->readAllStandardOutput());
+	const QString stderrData = QString::fromLocal8Bit(ebProcess->readAllStandardError());
+
+	appendConsoleText(console, stdoutData);
+	appendConsoleText(console, stderrData);
+	appendConsoleText(console, QStringLiteral("\nExit code: ") + QString::number(code)
+	                           + QStringLiteral("\nStatus: ") + exitStatusToString(status) + QStringLiteral("\n"));
+
+	if (ebKillFlag) {
+		ebKillFlag = false;
+		QMessageBox::information(this, tr("egs_brachy killed"),
+		tr("The egs_brachy simulation ") + ebName + tr(" has been killed."));
 		return;
 	}
-	else if (ebKillFlag) {
-		QMessageBox::information(0, "egs_brachy killed",
-		tr("The egs_brachy simulation ") + ebName + tr(" has been killed."));
+	else if (status != QProcess::NormalExit || code != 0) {
+		const QString tailLog = recentNonEmptyLines(console->outputArea->toPlainText());
+		showDiagnosticMessage(this, QMessageBox::Warning, tr("egs_brachy error"),
+			tr("The egs_brachy simulation ") + ebName + tr(" failed to run successfully.")
+			+ tr("\nExit code: ") + QString::number(code)
+			+ tr(" (") + exitStatusToString(status) + tr(")")
+			+ tr("\n\nSee Details or the console window for output."), tailLog);
 		return;
 	}
 	
 	// If successful, copy 3ddose files to local database
-	QDirIterator* files;
+	const QString destDir = parent->data->gui_location + "/database/dose/";
+	if (!QDir().mkpath(destDir)) {
+		QMessageBox::warning(this, tr("egs_brachy output error"),
+		tr("The egs_brachy simulation ") + ebName + tr(" finished, but eb_gui could not create output directory:\n")
+		+ destDir + tr("\n\nSimulation files were left in:\n") + parent->data->eb_location);
+		return;
+	}
+
 	QStringList doseNames;
-	char doseFlag = false;
-	files = new QDirIterator(parent->data->eb_location, {"*.3ddose","*.3ddose.gz"});
-	while(files->hasNext()) {
-		files->next();
-		if (files->fileName().startsWith(ebName+".")) {
-			doseNames << files->fileName();
-			QFile::copy(files->filePath(),
-			parent->data->gui_location + "/database/dose/" + files->fileName());
-			QFile::remove(files->filePath());
-			doseFlag = true;
-			
-			parent->data->localNameDoses << files->fileName();
-			parent->data->localDirDoses << parent->data->gui_location + "/database/dose/";
+	QStringList copyErrors;
+	bool doseFound = false;
+	bool doseCopied = false;
+	QDirIterator doseFiles(parent->data->eb_location, {"*.3ddose","*.3ddose.gz"}, QDir::Files);
+	while (doseFiles.hasNext()) {
+		doseFiles.next();
+		const QString fileName = doseFiles.fileName();
+		if (fileName.startsWith(ebName + ".")) {
+			doseFound = true;
+			QString copyErr;
+			if (moveFileSafely(doseFiles.filePath(), destDir + fileName, &copyErr)) {
+				doseNames << fileName;
+				doseCopied = true;
+				const auto existingIdx = parent->data->localNameDoses.indexOf(fileName);
+				if (existingIdx < 0) {
+					parent->data->localNameDoses << fileName;
+					parent->data->localDirDoses << destDir;
+				}
+				else if (existingIdx < parent->data->localDirDoses.size()) {
+					parent->data->localDirDoses[existingIdx] = destDir;
+				}
+				if (!copyErr.isEmpty())
+					copyErrors << copyErr;
+			}
+			else {
+				copyErrors << copyErr;
+			}
 		}
 	}
-	delete files;
 	
-	// Copy any egsinp and egslog files that were generated
-	files = new QDirIterator(parent->data->eb_location, {"*.egsinp","*.egslog"});
-	while(files->hasNext()) {
-		files->next();
-		if (files->fileName().startsWith(ebName+".egs")) {
-			doseNames << files->fileName();
-			QFile::copy(files->filePath(),
-			parent->data->gui_location + "/database/dose/" + files->fileName());
-			QFile::remove(files->filePath());
+	if (doseCopied) {
+		// Only move egsinp and egslog files when dose output was successfully collected
+		QDirIterator logFiles(parent->data->eb_location, {"*.egsinp","*.egslog"}, QDir::Files);
+		while (logFiles.hasNext()) {
+			logFiles.next();
+			const QString fileName = logFiles.fileName();
+			if (fileName.startsWith(ebName + ".egs")) {
+				QString copyErr;
+				if (moveFileSafely(logFiles.filePath(), destDir + fileName, &copyErr)) {
+					doseNames << fileName;
+					if (!copyErr.isEmpty())
+						copyErrors << copyErr;
+				}
+				else {
+					copyErrors << copyErr;
+				}
+			}
 		}
-	}
-	delete files;
-	
-	if (doseFlag) {
+
 		parent->doseRepopulate();
-		QMessageBox::information(0, "egs_brachy simulation complete",
-		tr("The egs_brachy simulation ") + ebName + tr(" finished successfully.\n") +
-		tr(doseNames.size()>1?"Files:\n   - ":"File:\n   - ") +
-		doseNames.join("\n   - ") +
-		tr("\ncopied to local repository."));
+		const QString fileHeader = (doseNames.size() > 1) ? tr("Files:\n   - ") : tr("File:\n   - ");
+		QString msg = tr("The egs_brachy simulation ") + ebName + tr(" finished successfully.\n")
+		              + fileHeader + doseNames.join("\n   - ")
+		              + tr("\ncopied to local repository.");
+		if (copyErrors.isEmpty()) {
+			QMessageBox::information(this, tr("egs_brachy simulation complete"), msg);
+		}
+		else {
+			showDiagnosticMessage(this, QMessageBox::Warning, tr("egs_brachy simulation complete (with warnings)"),
+				msg + tr("\n\nSome files could not be moved cleanly; see Details."), copyErrors.join("\n"));
+		}
+	}
+	else if (doseFound) {
+		showDiagnosticMessage(this, QMessageBox::Warning, tr("egs_brachy output error"),
+			tr("The egs_brachy simulation ") + ebName + tr(" produced dose files, but they could not be moved to the local repository.")
+			+ tr("\n\nOriginal files were kept in:\n") + parent->data->eb_location
+			+ tr("\nSee Details for file error messages."), copyErrors.join("\n"));
 	}
 	else {
-		QMessageBox::warning(0, "egs_brachy simulation complete",
-		tr("The egs_brachy simulation ") + ebName + tr(" finished successfully, "
-		   "but no output was found...\n"));
+		int uncombinedWorkers = 0;
+		const QString workerDiag = collectParallelWorkerDiagnostics(parent->data->eb_location, ebName, &uncombinedWorkers);
+		QString summary = tr("The egs_brachy simulation ") + ebName
+		                  + tr(" exited with code 0, but no combined .3ddose/.3ddose.gz output was found in:\n")
+		                  + parent->data->eb_location + tr("\nExpected prefix: ") + ebName + tr(".*");
+		if (uncombinedWorkers > 0) {
+			summary += tr("\n\nDetected ") + QString::number(uncombinedWorkers)
+			           + tr(" uncombined parallel worker dose file(s) (") + ebName
+			           + tr("_w*). One or more parallel jobs likely failed or did not combine; files were left in place for inspection.");
+		}
+		summary += tr("\n\nSee Details or the console window for diagnostic output.");
+
+		QStringList detailSections;
+		if (!workerDiag.isEmpty())
+			detailSections << workerDiag;
+		const QString consoleTail = recentNonEmptyLines(console->outputArea->toPlainText());
+		if (!consoleTail.isEmpty())
+			detailSections << (QStringLiteral("=== Console output ===\n") + consoleTail);
+		showDiagnosticMessage(this, QMessageBox::Warning, tr("egs_brachy output missing"),
+			summary, detailSections.join(QStringLiteral("\n\n")));
 	}
 }
 
 void ebInterface::killEB() {
-	ebKillFlag = true;
-	
-	// Kill interactive
-	ebProcess->kill();
+	if (ebProcess->state() != QProcess::NotRunning) {
+		ebKillFlag = true;
+		// Kill interactive
+		ebProcess->kill();
+	}
 }
 
 void ebInterface::writeOutputToConsole() {
-	while(ebProcess->canReadLine()){
-       console->outputArea->insertPlainText(ebProcess->readLine());
-    }
-	console->outputArea->moveCursor(QTextCursor::End);
+	while (ebProcess->canReadLine()) {
+		appendConsoleText(console, QString::fromLocal8Bit(ebProcess->readLine()));
+	}
 }
