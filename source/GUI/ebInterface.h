@@ -117,7 +117,7 @@ public:
 	consoleWindow* console; // console window
 	QProcess* ebProcess; // runs egs_brachy
 	QVector <QProcess*> ebBatchProcess; // runs egs_brachy batches
-	bool ebKillFlag; // track if user kills egs_brachy
+	bool ebKillFlag = false; // track if user kills egs_brachy
 	QString ebName; // holds name of current egs_brachy run
 
 // Running egs_view
@@ -127,6 +127,7 @@ public slots:
 	void saveEB(); // Save egsinp file
     void runEB(); // Run egs_brachy
     void finishEB(int code, QProcess::ExitStatus); // Call egs_brachy clean-up
+    void handleEBError(QProcess::ProcessError error); // Handle egs_brachy process errors
     void killEB(); // End interactive and parallel jobs;
 	void writeOutputToConsole();
     void runEV(); // Run egs_view
